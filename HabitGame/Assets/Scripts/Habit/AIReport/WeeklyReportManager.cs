@@ -153,41 +153,31 @@ public class WeeklyReportManager : MonoBehaviour
 
     private void LoadDummyReport()
     {
-        DateTime today = DateTime.Now.Date;
+        DateTime today = DateTime.Today;
         int daysSinceMonday = ((int)today.DayOfWeek + 6) % 7;
-
-        DateTime monday = today.AddDays(-daysSinceMonday);
-        DateTime sunday = monday.AddDays(6);
+        DateTime lastMonday = today.AddDays(-daysSinceMonday - 7);
+        DateTime lastSunday = lastMonday.AddDays(6);
 
         WeeklyReportResponse dummyReport = new WeeklyReportResponse
         {
-            WeekStart = monday.ToString("yyyy-MM-dd"),
-            WeekEnd = sunday.ToString("yyyy-MM-dd"),
+            WeekStart = lastMonday.ToString("yyyy-MM-dd"),
+            WeekEnd = lastSunday.ToString("yyyy-MM-dd"),
 
             HabitAchievementRate = 75,
-            CompletedHabitCount = 3,
-            TotalHabitCount = 4,
+            CompletedHabitCount = 6,
+            TotalHabitCount = 8,
 
-            WeeklyBudget = 200000,
-            WeeklySpent = 125000,
+            WeeklyBudget = 400000,
+            WeeklySpent = 248000,
             BudgetUsageRate = 62,
 
-            AiSummary =
-                "You maintained your habits consistently this week.",
-
-            GoodPoint =
-                "You achieved most of your habit goals this week.",
-
-            Improvement =
-                "Your spending was slightly higher this week.",
-
-            NextWeekSuggestion =
-                "Keep your current habits and try to reduce unnecessary spending."
+            AiSummary = "지난주에는 목표 8개 중 6개를 달성하고, 주간 예산의 62%를 사용했어요.",
+            GoodPoint = "생활 목표의 75%를 실천했고, 지출도 정해 둔 예산 안에서 관리했어요.",
+            Improvement = "완료하지 못한 목표 2개는 실천하기 어려웠던 이유를 돌아보세요.",
+            NextWeekSuggestion = "놓친 목표 하나를 다시 선택하고, 실천할 날짜를 미리 정해 보세요."
         };
 
         ApplyReport(dummyReport);
-
-        Debug.Log("Weekly Report Local Mode 데이터 로드 완료");
     }
 
     private void ApplyReport(WeeklyReportResponse report)
