@@ -108,6 +108,10 @@ public class InventoryManager : SceneSingleton<InventoryManager>
     private Button doEnhanceButton;
     [SerializeField]
     private Button enhanceCancelButton;
+    [SerializeField]
+    private GameObject enhanceSuccessPopup;
+    [SerializeField]
+    private Button enhanceSuccessCloseButton;
 
     // 테스트 데이터 사용 여부 체크
     [SerializeField]
@@ -164,6 +168,8 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         enhanceButton.onClick.AddListener(OpenEnhance);
         doEnhanceButton.onClick.AddListener(DoEnhance);
         enhanceCancelButton.onClick.AddListener(CloseEnhance);
+        enhanceSuccessCloseButton.onClick.AddListener(ClosePopup);
+
 
         ClosePopup();
     }
@@ -471,6 +477,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         equipDetail.SetActive(false);
         consumDetail.SetActive(false);
         funcDetail.SetActive(false);
+        enhanceSuccessPopup.SetActive(false);
         selectedItem = null;
     }
 
@@ -898,6 +905,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         enhanceButtonBar.SetActive(true);
         SetEnhanceTargetData();
         ShowEnhanceMaterials();
+        popupDim.SetActive(false);
     }
 
     private void CloseEnhance()
@@ -1127,6 +1135,9 @@ public class InventoryManager : SceneSingleton<InventoryManager>
                 selectedMaterialIds.Clear();
                 SetEnhanceTargetData();
                 ShowEnhanceMaterials();
+
+                popupDim.SetActive(true);
+                enhanceSuccessPopup.SetActive(true);
             }
         }
         catch (ApiException e)
