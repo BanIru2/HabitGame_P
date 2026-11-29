@@ -16,6 +16,45 @@ public class BudgetSettingManager : MonoBehaviour
     private SpendingService spendingService;
     private HabitUIManager uiManager;
 
+    private bool serverBudgetLocked = true;
+    private int budgetCheckVersion;
+    private string checkedUserId;
+
+    private async void OnEnable()
+    {
+        int version = ++budgetCheckVersion;
+        serverBudgetLocked = true;
+        checkedUserId = null;
+        RefreshBudgetSettingState();
+
+        if (useLocalMode)
+            return;
+
+        try
+        {
+            var userId = ApiClient.Instance.CurrentUserId;
+            var overview = await ServiceRegistry.Instance.Spending.GetOverviewAsync(userId);
+
+            if (this == null || !isActiveAndEnabled || version != budgetCheckVersion)
+                return;
+
+            if (overview == null || !Equals(userId, ApiClient.Instance.CurrentUserId))
+                return;
+
+            checkedUserId = userId.ToString();
+            serverBudgetLocked = overview.BudgetId.GetValueOrDefault() > 0;
+            RefreshBudgetSettingState();
+
+            Debug.Log(serverBudgetLocked
+                ? "현재 계정은 이번 주 예산이 이미 있습니다."
+                : "현재 계정은 이번 주 예산을 입력할 수 있습니다.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("이번 주 예산 확인 실패: " + e.Message);
+        }
+    }
+
     private const string BudgetWeekKey =
         "SpendingBudget_WeekKey";
 
@@ -190,7 +229,7 @@ public class BudgetSettingManager : MonoBehaviour
                 response.BudgetAmount
             );
 
-            SaveCurrentBudgetWeek();
+            serverBudgetLocked = true;
 
             Debug.Log(
                 "===== 예산 저장 성공 ====="
@@ -256,17 +295,12 @@ public class BudgetSettingManager : MonoBehaviour
     // =========================================
     public bool IsBudgetAlreadySetThisWeek()
     {
-        string savedWeekKey =
-            PlayerPrefs.GetString(
-                BudgetWeekKey,
-                ""
-            );
+        if (useLocalMode)
+            return PlayerPrefs.GetString(BudgetWeekKey, "") == GetCurrentWeekKey();
 
-        string currentWeekKey =
-            GetCurrentWeekKey();
-
-        return savedWeekKey ==
-               currentWeekKey;
+        return serverBudgetLocked
+            || ApiClient.Instance == null
+            || checkedUserId != ApiClient.Instance.CurrentUserId.ToString();
     }
 
     // =========================================

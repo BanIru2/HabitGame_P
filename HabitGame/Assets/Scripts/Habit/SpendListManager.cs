@@ -30,6 +30,7 @@ public class SpendListManager : MonoBehaviour
 
     [Header("Reward")]
     [SerializeField] private int reward = 300;
+    [SerializeField] private TMP_Text totalRewardText;
 
     [Header("Test")]
     [Tooltip("체크하면 서버 호출 없이 로컬에서만 테스트합니다.")]
@@ -787,6 +788,14 @@ public class SpendListManager : MonoBehaviour
     // =========================================================
     private void RefreshButtonState()
     {
+        if (totalRewardText != null)
+        {
+            int count = pendingSpecialGoals.Count;
+            totalRewardText.text = count == 0
+                ? $"목표 1개 달성 시\n+{reward} Gold"
+                : $"목표 {count}개 모두 달성 시\n총 +{count * reward} Gold";
+        }
+
         bool finished =
             IsSpecialGoalSettingFinishedThisWeek();
 
