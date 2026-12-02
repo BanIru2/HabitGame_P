@@ -134,7 +134,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
     // 강화 진행중인지 저장하는 플래그
     private bool isEnhanceMode = false;
     // 아이템 강화 창 띄울 때 스크롤 뷰 사이즈 변경을 위한 스크롤뷰 높이 저장
-    private const int normalScrollTop = 110;
+    private const int normalScrollTop = 130;
     private const int normalScrollBottom = 180;
     private const int enhanceScrollTop = 610;
     private const int enhanceScrollBottom = 430;
