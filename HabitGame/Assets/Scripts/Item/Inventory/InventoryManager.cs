@@ -2,10 +2,11 @@ using LayerLab.ArtMakerUnity;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using TMPro;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -107,6 +108,10 @@ public class InventoryManager : SceneSingleton<InventoryManager>
     private Button doEnhanceButton;
     [SerializeField]
     private Button enhanceCancelButton;
+    [SerializeField]
+    private GameObject enhanceSuccessPopup;
+    [SerializeField]
+    private Button enhanceSuccessCloseButton;
 
     // 테스트 데이터 사용 여부 체크
     [SerializeField]
@@ -129,7 +134,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
     // 강화 진행중인지 저장하는 플래그
     private bool isEnhanceMode = false;
     // 아이템 강화 창 띄울 때 스크롤 뷰 사이즈 변경을 위한 스크롤뷰 높이 저장
-    private const int normalScrollTop = 110;
+    private const int normalScrollTop = 130;
     private const int normalScrollBottom = 180;
     private const int enhanceScrollTop = 610;
     private const int enhanceScrollBottom = 430;
@@ -163,6 +168,8 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         enhanceButton.onClick.AddListener(OpenEnhance);
         doEnhanceButton.onClick.AddListener(DoEnhance);
         enhanceCancelButton.onClick.AddListener(CloseEnhance);
+        enhanceSuccessCloseButton.onClick.AddListener(ClosePopup);
+
 
         ClosePopup();
     }
@@ -313,10 +320,98 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         }
     }
 
+    // ---------------------------------- 아이템 정렬 규칙 적용 ---------------------------------------
+    private static (ReadOnlyMemory<char> Prefix, int Number) GetItemIdSortKey(string itemId)
+    {
+        itemId ??= string.Empty;
+        int numberStart = itemId.Length;
+
+        while (numberStart > 0 && itemId[numberStart - 1] is >= '0' and <= '9')
+        {
+            numberStart--;
+        }
+
+        if (int.TryParse(itemId.AsSpan(numberStart), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+        {
+            return (itemId.AsMemory(0, numberStart), number);
+        }
+
+        return (itemId.AsMemory(), 0);
+    }
+
+    private readonly struct EquipmentSortEntry
+    {
+        public readonly InventoryItemViewData Item;
+        public readonly ReadOnlyMemory<char> Prefix;
+        public readonly int Number;
+
+        public EquipmentSortEntry(InventoryItemViewData item )
+        {
+            Item = item;
+            var idKey = GetItemIdSortKey(item.Response.ItemId);
+            Prefix = idKey.Prefix;
+            Number = idKey.Number;
+        }
+    }
+
+    private static int CompareEquipmentEntries(EquipmentSortEntry left, EquipmentSortEntry right)
+    {
+        var leftEquipment = (EquipmentDataSO)left.Item.ItemSO;
+        var rightEquipment = (EquipmentDataSO)right.Item.ItemSO;
+        var leftResponse = left.Item.Response;
+        var rightResponse = right.Item.Response;
+
+        int order = ((int)leftEquipment.equipmentType).CompareTo((int)rightEquipment.equipmentType);
+        if (order != 0) return order;
+
+        order = rightResponse.IsEquipped.CompareTo(leftResponse.IsEquipped);
+        if (order != 0) return order;
+
+        order = rightEquipment.Tier.CompareTo(leftEquipment.Tier);
+        if (order != 0) return order;
+
+        order = rightResponse.Level.CompareTo(leftResponse.Level);
+        if (order != 0) return order;
+
+        order = left.Prefix.Span.SequenceCompareTo(right.Prefix.Span);
+        if (order != 0) return order;
+
+        order = left.Number.CompareTo(right.Number);
+        if (order != 0) return order;
+
+        order = StringComparer.Ordinal.Compare(leftResponse.ItemId, rightResponse.ItemId);
+        if (order != 0) return order;
+
+        return leftResponse.InventoryId.CompareTo(rightResponse.InventoryId);
+    }
+
+    private static readonly Comparison<EquipmentSortEntry> EquipmentComparison = CompareEquipmentEntries;
+
+    private static List<InventoryItemViewData> SortEquipmentItems(IEnumerable<InventoryItemViewData> items)
+    {
+        var entries = items is ICollection<InventoryItemViewData> collection ? new List<EquipmentSortEntry>(collection.Count) : new List<EquipmentSortEntry>();
+
+        foreach (InventoryItemViewData item in items)
+        {
+            entries.Add(new EquipmentSortEntry(item));
+        }
+
+        entries.Sort(EquipmentComparison);
+
+        var result = new List<InventoryItemViewData>(entries.Count);
+        foreach (EquipmentSortEntry entry in entries)
+        {
+            result.Add(entry.Item);
+        }
+
+        return result;
+    }
+
+    // ------------------------------------------------------------------------------------
     // 장비 아이템 출력 (장비 버튼 onClick)
     public void ShowEquipmentItems()
     {
-        RenderItems(equipmentItems);
+        RenderItems(SortEquipmentItems(equipmentItems));
     }
 
     // 소비 아이템 출력 (소비 버튼 onClick)
@@ -382,6 +477,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         equipDetail.SetActive(false);
         consumDetail.SetActive(false);
         funcDetail.SetActive(false);
+        enhanceSuccessPopup.SetActive(false);
         selectedItem = null;
     }
 
@@ -731,17 +827,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
     // PvP 준비단계에서 각 부위에 해당하는 보유 장비 리스트를 보내주기 위한 함수
     public List<InventoryItemViewData> GetEquipmentItems(EquipmentType equipmentType)
     {
-        List<InventoryItemViewData> result = new List<InventoryItemViewData>();
-
-        foreach (InventoryItemViewData item in equipmentItems)
-        {
-            if (item.ItemSO is EquipmentDataSO equipmentSO && equipmentSO.equipmentType == equipmentType)
-            {
-                result.Add(item);
-            }
-        }
-
-        return result;
+        return SortEquipmentItems(equipmentItems.Where(item => item.ItemSO is EquipmentDataSO equipment && equipment.equipmentType == equipmentType));
     }
 
     public List<InventoryItemViewData> GetBattlePreparationConsumableItems()
@@ -819,6 +905,7 @@ public class InventoryManager : SceneSingleton<InventoryManager>
         enhanceButtonBar.SetActive(true);
         SetEnhanceTargetData();
         ShowEnhanceMaterials();
+        popupDim.SetActive(false);
     }
 
     private void CloseEnhance()
@@ -1048,6 +1135,9 @@ public class InventoryManager : SceneSingleton<InventoryManager>
                 selectedMaterialIds.Clear();
                 SetEnhanceTargetData();
                 ShowEnhanceMaterials();
+
+                popupDim.SetActive(true);
+                enhanceSuccessPopup.SetActive(true);
             }
         }
         catch (ApiException e)

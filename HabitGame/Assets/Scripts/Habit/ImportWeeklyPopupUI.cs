@@ -32,6 +32,11 @@ public class ImportWeeklyPopupUI : MonoBehaviour
 
     private bool isImporting;
 
+    [Header("촬영용 로컬 테스트")]
+    [SerializeField] private bool useLocalImportDemo;
+    [SerializeField] private HabitListManager demoHabitListManager;
+
+    private readonly HashSet<long> demoImportedIds = new HashSet<long>();
     // 다른 매니저가 가져오기 성공 후 목록을 갱신할 수 있도록 알림
     public event Action ImportCompleted;
 
@@ -58,6 +63,31 @@ public class ImportWeeklyPopupUI : MonoBehaviour
     // 지난주 주간 목표 서버 조회
     private async Task LoadPreviousWeeklyGoalsAsync()
     {
+        if (Application.isEditor && useLocalImportDemo)
+        {
+            previousWeeklyGoals = new List<HabitGoalResponse>
+    {
+        new HabitGoalResponse
+        {
+            Id = 101,
+            GoalName = "저녁 산책하기",
+            TargetAmount = 3,
+            Unit = "회",
+            AlreadyImported = demoImportedIds.Contains(101)
+        },
+        new HabitGoalResponse
+        {
+            Id = 102,
+            GoalName = "책 읽기",
+            TargetAmount = 60,
+            Unit = "분",
+            AlreadyImported = demoImportedIds.Contains(102)
+        }
+    };
+
+            DisplayGoals();
+            return;
+        }
         // 씬 초기화 순서에 따라 서비스 연결 재시도
         if (habitService == null && ServiceRegistry.Instance != null)
         {
@@ -172,13 +202,65 @@ public class ImportWeeklyPopupUI : MonoBehaviour
                 TargetAmount = targetAmount
             });
         }
+        // 촬영 모드에서 선택을 감지하지 못하면 첫 번째 미가져오기 목표를 사용
+        if (Application.isEditor && useLocalImportDemo && request.Goals.Count == 0)
+        {
+            var demoGoal = previousWeeklyGoals.Find(
+                goal => goal != null && !demoImportedIds.Contains(goal.Id)
+            );
 
+            if (demoGoal != null)
+            {
+                request.Goals.Add(new ImportWeeklyGoalItem
+                {
+                    SourceGoalId = demoGoal.Id,
+                    TargetAmount = 4
+                });
+            }
+        }
         if (request.Goals.Count == 0)
         {
             Debug.LogWarning(
                 "가져올 지난주 목표를 하나 이상 선택해 주세요."
             );
             ShowMessage("가져올 목표를 하나 이상 선택해 주세요.");
+            return;
+        }
+
+        if (Application.isEditor && useLocalImportDemo)
+        {
+            if (demoHabitListManager == null)
+            {
+                ShowMessage("Inspector에서 Demo Habit List Manager를 연결해 주세요.");
+                return;
+            }
+
+            foreach (ImportWeeklyGoalItem selected in request.Goals)
+            {
+                HabitGoalResponse source = previousWeeklyGoals.Find(
+                    goal => goal != null && goal.Id == selected.SourceGoalId
+                );
+
+                if (source == null || !demoImportedIds.Add(source.Id))
+                    continue;
+
+                HabitGoalResponse weeklyGoal = new HabitGoalResponse
+                {
+                    Id = -source.Id,
+                    GoalName = source.GoalName,
+                    Period = "WEEKLY",
+                    RecordType = source.Unit == "회" ? "CHECK" : "AMOUNT",
+                    Unit = source.Unit,
+                    TargetAmount = selected.TargetAmount,
+                    CurrentAmount = 0,
+                    IsActive = true
+                };
+
+                demoHabitListManager.AddHabit(weeklyGoal);
+            }
+
+            ClosePopup();
+            demoHabitListManager.ShowWeekly();
             return;
         }
 
